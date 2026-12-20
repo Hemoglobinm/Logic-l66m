@@ -1,0 +1,67 @@
+<item name="android:navigationBarColor">@android:color/black</item>
+    </style>
+    <style name="HomeTheme" parent="android:Theme.Material.Wallpaper.NoTitleBar">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>
+'''
+KS = ''.join([
+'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',
+])
+for k, v in F.items():
+    p = os.path.join('proj', k)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, 'w', encoding='utf-8', newline='\n').write(v[1:])
+open('proj/app/launchlite.jks', 'wb').write(base64.b64decode(KS))
+print('generated', len(F), 'files')
+#--- end of part8 ---
