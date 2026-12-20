@@ -1,0 +1,331 @@
+TextClock time = new TextClock(this);
+        time.setFormat12Hour("h:mm");
+        time.setFormat24Hour("HH:mm");
+        time.setTextSize(64);
+        time.setTextColor(Color.WHITE);
+        time.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
+        time.setGravity(Gravity.CENTER);
+        time.setShadowLayer(8, 0, 2, 0x66000000);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(MATCH, WRAP);
+        tl.topMargin = U.dp(this, 28);
+        home.addView(time, tl);
+
+        TextClock date = new TextClock(this);
+        date.setFormat12Hour("EEEE, d MMMM");
+        date.setFormat24Hour("EEEE, d MMMM");
+        date.setTextSize(16);
+        date.setTextColor(0xDDFFFFFF);
+        date.setGravity(Gravity.CENTER);
+        date.setShadowLayer(6, 0, 1, 0x66000000);
+        home.addView(date, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        homeAd = new IconAdapter(homeItems, true);
+        homeGrid = new GridView(this);
+        homeGrid.setNumColumns(4);
+        homeGrid.setVerticalSpacing(U.dp(this, 10));
+        homeGrid.setSelector(new ColorDrawable(0));
+        homeGrid.setPadding(U.dp(this, 8), U.dp(this, 24), U.dp(this, 8), 0);
+        homeGrid.setAdapter(homeAd);
+        homeGrid.setOnItemClickListener((p, v, pos, id) -> Apps.launch(this, homeItems.get(pos)));
+        homeGrid.setOnItemLongClickListener((p, v, pos, id) -> {
+            appMenu(homeItems.get(pos), "home");
+            return true;
+        });
+        home.addView(homeGrid, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+
+        TextView pill = U.tv(this, "Search apps", 15, 0xDDFFFFFF, false);
+        pill.setGravity(Gravity.CENTER);
+        pill.setBackground(U.rr(0x40FFFFFF, U.dp(this, 24)));
+        pill.setPadding(0, U.dp(this, 12), 0, U.dp(this, 12));
+        pill.setOnClickListener(v -> openDrawer(true));
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(MATCH, WRAP);
+        pl.leftMargin = U.dp(this, 36);
+        pl.rightMargin = U.dp(this, 36);
+        pl.bottomMargin = U.dp(this, 10);
+        home.addView(pill, pl);
+
+        dock = new LinearLayout(this);
+        dock.setOrientation(LinearLayout.HORIZONTAL);
+        dock.setGravity(Gravity.CENTER);
+        dock.setBackground(U.rr(0x33FFFFFF, U.dp(this, 28)));
+        dock.setPadding(U.dp(this, 8), U.dp(this, 10), U.dp(this, 8), U.dp(this, 10));
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(MATCH, WRAP);
+        dl.leftMargin = U.dp(this, 14);
+        dl.rightMargin = U.dp(this, 14);
+        dl.bottomMargin = U.dp(this, 10);
+        home.addView(dock, dl);
+    }
+
+    private void buildDrawer() {
+        drawer = new LinearLayout(this);
+        drawer.setOrientation(LinearLayout.VERTICAL);
+        drawer.setBackgroundColor(0xF0101014);
+        drawer.setVisibility(View.GONE);
+        root.addView(drawer, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        FrameLayout box = new FrameLayout(this);
+        View handle = new View(this);
+        handle.setBackground(U.rr(0x66FFFFFF, U.dp(this, 3)));
+        FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(U.dp(this, 44), U.dp(this, 5), Gravity.CENTER);
+        box.addView(handle, hl);
+        box.setOnClickListener(v -> closeDrawer());
+        drawer.addView(box, new LinearLayout.LayoutParams(MATCH, U.dp(this, 30)));
+
+        search = new EditText(this);
+        search.setHint("Search apps");
+        search.setHintTextColor(0x99FFFFFF);
+        search.setTextColor(Color.WHITE);
+        search.setSingleLine(true);
+        search.setImeOptions(EditorInfo.IME_ACTION_GO);
+        search.setBackground(U.rr(0x22FFFFFF, U.dp(this, 22)));
+        search.setPadding(U.dp(this, 18), U.dp(this, 10), U.dp(this, 18), U.dp(this, 10));
+        search.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence c, int a, int b, int d) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence c, int a, int b, int d) {
+                filter(c.toString());
+            }
+
+            @Override
+            public void afterTextChanged(Editable e) {
+            }
+        });
+        search.setOnEditorActionListener((v, id, ev) -> {
+            if (!shown.isEmpty()) {
+                Apps.launch(this, shown.get(0));
+                closeDrawer();
+            }
+            return true;
+        });
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(MATCH, WRAP);
+        sl.leftMargin = U.dp(this, 20);
+        sl.rightMargin = U.dp(this, 20);
+        sl.bottomMargin = U.dp(this, 8);
+        drawer.addView(search, sl);
+
+        drawerAd = new IconAdapter(shown, true);
+        drawerGrid = new GridView(this);
+        drawerGrid.setNumColumns(4);
+        drawerGrid.setVerticalSpacing(U.dp(this, 8));
+        drawerGrid.setSelector(new ColorDrawable(0));
+        drawerGrid.setPadding(U.dp(this, 8), U.dp(this, 8), U.dp(this, 8), 0);
+        drawerGrid.setAdapter(drawerAd);
+        drawerGrid.setOnItemClickListener((p, v, pos, id) -> {
+            Apps.launch(this, shown.get(pos));
+            closeDrawer();
+        });
+        drawerGrid.setOnItemLongClickListener((p, v, pos, id) -> {
+            appMenu(shown.get(pos), "drawer");
+            return true;
+        });
+        drawer.addView(drawerGrid, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+    }
+
+    private void reload() {
+        new Thread(() -> {
+            final List<AppItem> l = Apps.load(this);
+            final List<String> dd = U.sp(this).contains("dock") ? null : Apps.defaultDock(this);
+            runOnUiThread(() -> {
+                all.clear();
+                all.addAll(l);
+                if (dd != null) Apps.save(this, "dock", dd);
+                refresh();
+            });
+        }).start();
+    }
+
+    private List<AppItem> pinned(String key) {
+        List<AppItem> out = new ArrayList<>();
+        for (String p : Apps.list(this, key)) {
+            for (AppItem a : all) {
+                if (a.pkg.equals(p)) {
+                    out.add(a);
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
+    private Drawable ic(AppItem a) {
+        Drawable.ConstantState cs = a.icon.getConstantState();
+        return cs != null ? cs.newDrawable() : a.icon;
+    }
+
+    private void refresh() {
+        homeItems.clear();
+        homeItems.addAll(pinned("home"));
+        homeAd.notifyDataSetChanged();
+        dock.removeAllViews();
+        for (final AppItem a : pinned("dock")) {
+            ImageView iv = new ImageView(this);
+            iv.setImageDrawable(ic(a));
+            iv.setOnClickListener(v -> Apps.launch(this, a));
+            iv.setOnLongClickListener(v -> {
+                appMenu(a, "dock");
+                return true;
+            });
+            dock.addView(iv, new LinearLayout.LayoutParams(0, U.dp(this, 52), 1f));
+        }
+        filter(search.getText().toString());
+    }
+
+    private void filter(String q) {
+        String k = q.trim().toLowerCase();
+        shown.clear();
+        for (AppItem a : all) {
+            if (k.isEmpty() || a.label.toLowerCase().contains(k)) shown.add(a);
+        }
+        drawerAd.notifyDataSetChanged();
+    }
+
+    private void pin(String key, String pkg, int max) {
+        List<String> l = Apps.list(this, key);
+        if (l.contains(pkg)) {
+            Toast.makeText(this, "Already there", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (l.size() >= max) {
+            Toast.makeText(this, key.equals("dock") ? "Dock is full" : "Home is full", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        l.add(pkg);
+        Apps.save(this, key, l);
+        refresh();
+    }
+
+    private void unpin(String key, String pkg) {
+        List<String> l = Apps.list(this, key);
+        l.remove(pkg);
+        Apps.save(this, key, l);
+        refresh();
+    }
+
+    private void appMenu(final AppItem a, final String where) {
+        List<String> o = new ArrayList<>();
+        if (where.equals("drawer")) {
+            o.add("Add to home");
+            o.add("Add to dock");
+        } else {
+            o.add("Remove");
+        }
+        o.add("App info");
+        o.add("Uninstall");
+        final String[] arr = o.toArray(new String[0]);
+        new AlertDialog.Builder(this, DLG).setTitle(a.label).setItems(arr, (d, w) -> {
+            String s = arr[w];
+            if (s.equals("Add to home")) pin("home", a.pkg, 20);
+            else if (s.equals("Add to dock")) pin("dock", a.pkg, 4);
+            else if (s.equals("Remove")) unpin(where, a.pkg);
+            else if (s.equals("App info")) {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg)));
+            } else if (s.equals("Uninstall")) {
+                startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg)));
+            }
+        }).show();
+    }
+
+    private void showMenu() {
+        final String[] arr = {"Wallpaper", "Settings & Dynamic Island"};
+        new AlertDialog.Builder(this, DLG).setItems(arr, (d, w) -> {
+            if (w == 0) startActivity(new Intent(this, WallpaperActivity.class));
+            else startActivity(new Intent(this, SettingsActivity.class));
+        }).show();
+    }
+
+    private boolean overIcon(MotionEvent e) {
+        int[] loc = new int[2];
+        homeGrid.getLocationOnScreen(loc);
+        int p = homeGrid.pointToPosition((int) (e.getRawX() - loc[0]), (int) (e.getRawY() - loc[1]));
+        if (p != GridView.INVALID_POSITION) return true;
+        dock.getLocationOnScreen(loc);
+        Rect r = new Rect(loc[0], loc[1], loc[0] + dock.getWidth(), loc[1] + dock.getHeight());
+        return r.contains((int) e.getRawX(), (int) e.getRawY());
+    }
+
+    private void expandPanel() {
+        try {
+            Object sbm = getSystemService("statusbar");
+            Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(sbm);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void openDrawer(boolean focus) {
+        if (drawerOpen) return;
+        drawerOpen = true;
+        drawer.setVisibility(View.VISIBLE);
+        drawer.setTranslationY(root.getHeight());
+        drawer.animate().translationY(0).setDuration(220).start();
+        if (focus) {
+            search.requestFocus();
+            InputMethodManager im = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (im != null) im.showSoftInput(search, 0);
+        }
+    }
+
+    private void closeDrawer() {
+        if (!drawerOpen) return;
+        drawerOpen = false;
+        InputMethodManager im = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(search.getWindowToken(), 0);
+        search.setText("");
+        drawer.animate().translationY(root.getHeight()).setDuration(180).withEndAction(() -> {
+            if (!drawerOpen) drawer.setVisibility(View.GONE);
+        }).start();
+    }
+
+    private class IconAdapter extends BaseAdapter {
+        final List<AppItem> items;
+        boolean labels;
+
+        IconAdapter(List<AppItem> l, boolean lab) {
+            items = l;
+            labels = lab;
+        }
+
+        @Override
+        public int getCount() {
+            return items.size();
+        }
+
+        @Override
+        public Object getItem(int i) {
+            return items.get(i);
+        }
+
+        @Override
+        public long getItemId(int i) {
+            return i;
+        }
+
+        @Override
+        public View getView(int pos, View v, ViewGroup parent) {
+            if (v == null) {
+                LinearLayout box = new LinearLayout(HomeActivity.this);
+                box.setOrientation(LinearLayout.VERTICAL);
+                box.setGravity(Gravity.CENTER_HORIZONTAL);
+                box.setPadding(0, U.dp(HomeActivity.this, 6), 0, U.dp(HomeActivity.this, 6));
+                ImageView iv = new ImageView(HomeActivity.this);
+                iv.setId(1);
+                box.addView(iv, new LinearLayout.LayoutParams(U.dp(HomeActivity.this, 52), U.dp(HomeActivity.this, 52)));
+                TextView tv = U.tv(HomeActivity.this, "", 11, Color.WHITE, false);
+                tv.setId(2);
+                tv.setSingleLine(true);
+                tv.setEllipsize(TextUtils.TruncateAt.END);
+                tv.setGravity(Gravity.CENTER);
+                tv.setShadowLayer(4, 0, 1, 0x99000000);
+                LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(MATCH, WRAP);
+                tl.topMargin = U.dp(HomeActivity.this, 4);
+                box.addView(tv, tl);
+                v = box;
+            }
+            AppItem a = items.get(pos);
+            ((ImageView) v.findViewById(1)).setImageDrawable(ic(a));
+            TextView t = (TextView) v.findViewById(2);
+            t.setText(a.label);
+            t.setVisibility(labels ? View.VISIBLE : View.GONE);
+#--- end of part2 ---
