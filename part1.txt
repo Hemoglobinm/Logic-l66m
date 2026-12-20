@@ -108,6 +108,15 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.RectF;
+import android.graphics.drawable.AdaptiveIconDrawable;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.provider.MediaStore;
@@ -124,6 +133,8 @@ final class AppItem {
     String label;
     ComponentName cn;
     Drawable icon;
+    Drawable shaped;
+    String key = "";
 }
 
 final class Apps {
@@ -159,6 +170,57 @@ final class Apps {
         } catch (Exception e) {
             Toast.makeText(c, "Can't open " + a.label, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    static Drawable icon(Context c, AppItem a, int shape, int px) {
+        String k = shape + ":" + px;
+        if (a.shaped == null || !k.equals(a.key)) {
+            a.shaped = makeShape(c, a.icon, shape, px);
+            a.key = k;
+        }
+        Drawable.ConstantState cs = a.shaped.getConstantState();
+        return cs != null ? cs.newDrawable() : a.shaped;
+    }
+
+    private static Drawable makeShape(Context c, Drawable src, int shape, int px) {
+        if (shape == 0 || px < 8) return src;
+        Bitmap layer = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+        Canvas lc = new Canvas(layer);
+        if (src instanceof AdaptiveIconDrawable) {
+            AdaptiveIconDrawable ad = (AdaptiveIconDrawable) src;
+            int o = (int) (px * 0.25f);
+            Drawable bg = ad.getBackground();
+            Drawable fg = ad.getForeground();
+            if (bg != null) {
+                bg.setBounds(-o, -o, px + o, px + o);
+                bg.draw(lc);
+            }
+            if (fg != null) {
+                fg.setBounds(-o, -o, px + o, px + o);
+                fg.draw(lc);
+            }
+        } else {
+            lc.drawColor(0xFF2A2B30);
+            int in = (int) (px * 0.14f);
+            src.setBounds(in, in, px - in, px - in);
+            src.draw(lc);
+        }
+        Path path = new Path();
+        RectF r = new RectF(0, 0, px, px);
+        if (shape == 1) {
+            path.addOval(r, Path.Direction.CW);
+        } else {
+            float rad = px * (shape == 2 ? 0.36f : 0.2f);
+            path.addRoundRect(r, rad, rad, Path.Direction.CW);
+        }
+        Bitmap out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+        Canvas oc = new Canvas(out);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        oc.drawPath(path, p);
+        p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+        oc.drawBitmap(layer, 0, 0, p);
+        layer.recycle();
+        return new BitmapDrawable(c.getResources(), out);
     }
 
     static String resolve(PackageManager pm, Intent i) {
@@ -204,8 +266,10 @@ final class Apps {
 F['app/src/main/java/com/launchlite/l66/HomeActivity.java'] = r'''
 package com.launchlite.l66;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -214,7 +278,6 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -223,12 +286,15 @@ import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.DisplayCutout;
-import android.view.Gravity;
 import android.view.GestureDetector;
+import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.BaseAdapter;
@@ -245,7 +311,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class HomeActivity extends Activity {
-    private static final int DLG = AlertDialog.THEME_DEVICE_DEFAULT_DARK;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
@@ -253,12 +318,18 @@ public class HomeActivity extends Activity {
     private LinearLayout home, dock, drawer;
     private GridView homeGrid, drawerGrid;
     private EditText search;
+    private TextClock time, date;
+    private TextView pill, hint;
     private final List<AppItem> all = new ArrayList<>();
     private final List<AppItem> shown = new ArrayList<>();
     private final List<AppItem> homeItems = new ArrayList<>();
     private IconAdapter homeAd, drawerAd;
-    private boolean drawerOpen;
+    private boolean drawerOpen, loaded, dragging;
+    private float openness = 0f;
+    private ValueAnimator da;
     private GestureDetector gd;
+    private VelocityTracker vt;
+    private float dragY0, dragX0, dragBase;
 
     private final BroadcastReceiver pkgRx = new BroadcastReceiver() {
         @Override
@@ -282,6 +353,37 @@ public class HomeActivity extends Activity {
             int b = ins.getSystemWindowInsetBottom();
             home.setPadding(0, t, 0, b);
             drawer.setPadding(0, t, 0, b);
+            return ins;
+        });
+        gd = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
+                if (a == null || b == null) return false;
+                float dy = b.getY() - a.getY();
+                float dx = b.getX() - a.getX();
+                if (Math.abs(dy) > U.dp(HomeActivity.this, 90) && Math.abs(dy) > Math.abs(dx) * 1.5f) {
+                    if (dy < 0) {
+                        openDrawer(false);
+                    } else if (U.i(HomeActivity.this, "swipeDown", 0) == 1) {
+                        openDrawer(true);
+                    } else {
+                        expandPanel();
+                    }
+                    return true;
+                }
+                return false;
+            }
+
+            @Override
+            public void onLongPress(MotionEvent e) {
+                if (!drawerOpen && !overIcon(e)) showMenu();
+            }
+        });
+        IntentFilter f = new IntentFilter();
+        f.addAction(Intent.ACTION_PACKAGE_ADDED);
+        f.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        f.addAction(Intent.ACTION_PACKAGE_CHANGED);
+#--- end of part1 ---        drawer.setPadding(0, t, 0, b);
             return ins;
         });
         gd = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
