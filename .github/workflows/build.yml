@@ -1,0 +1,60 @@
+name: Build LaunchLite L66
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the pasted parts
+        run: |
+          ls part[0-9].txt
+          for f in part[0-9].txt; do
+            if ! tail -n 1 "$f" | grep -q '^#--- end of part'; then
+              echo "::error::$f is cut off at the bottom. Open it, delete everything, paste it again."
+              exit 1
+            fi
+          done
+
+      - name: Assemble project from parts
+        run: |
+          cat part[0-9].txt | grep -v '^#--- end of part' > gen.py
+          python3 gen.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK pieces
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        run: gradle -p proj assembleRelease --no-daemon --stacktrace
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LaunchLite-L66-apk
+          path: proj/app/build/outputs/apk/release/app-release.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: LaunchLite L66 build ${{ github.run_number }}
+          files: proj/app/build/outputs/apk/release/app-release.apk
