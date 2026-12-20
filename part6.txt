@@ -1,189 +1,383 @@
-super.onLayout(ch, l, t, r, b);
-            update();
+for (final int c : SWATCHES) {
+            TextView t = U.tv(this, c == acc ? "\u2713" : "", 18, U.onColor(c), true);
+            t.setGravity(Gravity.CENTER);
+            GradientDrawable g = new GradientDrawable();
+            g.setShape(GradientDrawable.OVAL);
+            g.setColor(c);
+            t.setBackground(g);
+            t.setOnClickListener(v -> {
+                U.sp(this).edit().putInt("accent", c).apply();
+                U.island(this, false);
+                recreate();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(U.dp(this, 38), U.dp(this, 38));
+            lp.leftMargin = U.dp(this, 6);
+            lp.rightMargin = U.dp(this, 6);
+            r.addView(t, lp);
         }
-
-        void update() {
-            if (row == null) return;
-            for (int i = 0; i < row.getChildCount(); i++) {
-                View c = row.getChildAt(i);
-                float cx = c.getLeft() + c.getWidth() / 2f - getScrollX();
-                float d = Math.min(1f, Math.abs(cx - getWidth() / 2f) / stride);
-                float s = 1f - 0.14f * d;
-                c.setScaleX(s);
-                c.setScaleY(s);
-                c.setAlpha(1f - 0.35f * d);
-            }
-        }
-    }
-
-    static final class PreviewCard extends View {
-        Bitmap sharp, soft;
-        boolean lock = true, blur, placeholder;
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final Path clip = new Path();
-        private final RectF rf = new RectF();
-        private final String date = new SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(new Date());
-
-        PreviewCard(Context c) {
-            super(c);
-        }
-
-        @Override
-        protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight();
-            float r = w * 0.11f;
-            rf.set(0, 0, w, h);
-            clip.reset();
-            clip.addRoundRect(rf, r, r, Path.Direction.CW);
-            c.save();
-            c.clipPath(clip);
-            Bitmap b = (!lock && blur && soft != null) ? soft : sharp;
-            p.setStyle(Paint.Style.FILL);
-            if (b != null) {
-                c.drawBitmap(b, null, rf, p);
-            } else {
-                p.setColor(0xFF1C1C1E);
-                c.drawRect(rf, p);
-            }
-            p.setTextAlign(Paint.Align.CENTER);
-            if (placeholder) {
-                p.setColor(0xFF0A84FF);
-                p.setTextSize(w * 0.3f);
-                p.setTypeface(Typeface.DEFAULT);
-                c.drawText("+", w / 2f, h * 0.5f, p);
-                p.setColor(Color.WHITE);
-                p.setTextSize(w * 0.08f);
-                p.setTypeface(Typeface.DEFAULT_BOLD);
-                c.drawText("Photos", w / 2f, h * 0.58f, p);
-            } else if (lock) {
-                p.setColor(0xDDFFFFFF);
-                p.setTypeface(Typeface.DEFAULT);
-                p.setTextSize(w * 0.055f);
-                c.drawText(date, w / 2f, h * 0.15f, p);
-                p.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-                p.setTextSize(w * 0.26f);
-                c.drawText("9:41", w / 2f, h * 0.26f, p);
-                p.setColor(0x55000000);
-                c.drawCircle(w * 0.16f, h * 0.93f, w * 0.07f, p);
-                c.drawCircle(w * 0.84f, h * 0.93f, w * 0.07f, p);
-            } else {
-                float cell = w / 4f;
-                float ic = cell * 0.62f;
-                p.setColor(0x66FFFFFF);
-                for (int row = 0; row < 5; row++) {
-                    for (int col = 0; col < 4; col++) {
-                        float x = col * cell + (cell - ic) / 2f;
-                        float y = h * 0.12f + row * cell * 1.05f;
-                        rf.set(x, y, x + ic, y + ic);
-                        c.drawRoundRect(rf, ic * 0.24f, ic * 0.24f, p);
-                    }
-                }
-                p.setColor(0x44FFFFFF);
-                rf.set(w * 0.04f, h * 0.88f, w * 0.96f, h * 0.88f + cell * 0.9f);
-                c.drawRoundRect(rf, cell * 0.3f, cell * 0.3f, p);
-                p.setColor(0x77FFFFFF);
-                for (int col = 0; col < 4; col++) {
-                    float x = col * cell + (cell - ic) / 2f;
-                    float y = h * 0.88f + (cell * 0.9f - ic) / 2f;
-                    rf.set(x, y, x + ic, y + ic);
-                    c.drawRoundRect(rf, ic * 0.24f, ic * 0.24f, p);
-                }
-            }
-            p.setColor(Color.BLACK);
-            rf.set(w / 2f - w * 0.1f, w * 0.012f, w / 2f + w * 0.1f, w * 0.012f + w * 0.07f);
-            c.drawRoundRect(rf, w * 0.035f, w * 0.035f, p);
-            p.setColor(0xFF1A1A22);
-            c.drawCircle(w / 2f, w * 0.047f, w * 0.014f, p);
-            c.restore();
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(2 * getResources().getDisplayMetrics().density);
-            p.setColor(0x33FFFFFF);
-            rf.set(0, 0, w, h);
-            c.drawRoundRect(rf, r, r, p);
-        }
+        parent.addView(r, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
 }
 '''
-F['app/src/main/res/drawable/ic_launcher.xml'] = r'''
-<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#0A84FF" android:pathData="M0,0h108v108h-108z" />
-    <path android:fillColor="#000000" android:pathData="M30,22h48a12,12 0 0 1 12,12v0a12,12 0 0 1 -12,12h-48a12,12 0 0 1 -12,-12v0a12,12 0 0 1 12,-12z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M54,64m-18,0a18,18 0 1 0 36,0a18,18 0 1 0 -36,0" />
-</vector>
+F['app/src/main/java/com/launchlite/l66/Sheet.java'] = r'''
+package com.launchlite.l66;
+
+import android.app.Dialog;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+final class Sheet {
+    interface OnPick {
+        void pick(int index);
+    }
+
+    static void show(Context c, String title, String[] items, final OnPick cb) {
+        final Dialog d = new Dialog(c, android.R.style.Theme_Translucent_NoTitleBar);
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        float r = U.dp(c, 28);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(U.CARD2);
+        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        box.setBackground(bg);
+        box.setPadding(U.dp(c, 12), U.dp(c, 10), U.dp(c, 12), U.dp(c, 28));
+
+        View handle = new View(c);
+        handle.setBackground(U.rr(0x55FFFFFF, U.dp(c, 3)));
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(U.dp(c, 36), U.dp(c, 4));
+        hl.gravity = Gravity.CENTER_HORIZONTAL;
+        hl.bottomMargin = U.dp(c, 12);
+        box.addView(handle, hl);
+
+        if (title != null) {
+            TextView t = U.tv(c, title, 18, U.TXT, true);
+            t.setPadding(U.dp(c, 12), U.dp(c, 4), U.dp(c, 12), U.dp(c, 10));
+            box.addView(t);
+        }
+        for (int i = 0; i < items.length; i++) {
+            final int idx = i;
+            TextView row = U.tv(c, items[i], 16, U.TXT, false);
+            row.setPadding(U.dp(c, 16), U.dp(c, 15), U.dp(c, 16), U.dp(c, 15));
+            row.setBackground(U.ripple(0x22FFFFFF, null, U.dp(c, 16)));
+            row.setOnClickListener(v -> {
+                d.dismiss();
+                cb.pick(idx);
+            });
+            box.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        d.setContentView(box);
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setDimAmount(0.55f);
+            w.setWindowAnimations(android.R.style.Animation_InputMethod);
+        }
+        d.setCanceledOnTouchOutside(true);
+        d.show();
+    }
+}
 '''
-F['app/src/main/res/values/styles.xml'] = r'''
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
-        <item name="android:statusBarColor">@android:color/black</item>
-        <item name="android:navigationBarColor">@android:color/black</item>
-    </style>
-    <style name="HomeTheme" parent="android:Theme.Material.Wallpaper.NoTitleBar">
-        <item name="android:windowShowWallpaper">true</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
-    </style>
-</resources>
+F['app/src/main/java/com/launchlite/l66/U.java'] = r'''
+package com.launchlite.l66;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.widget.TextView;
+
+final class U {
+    static final String REFRESH = "com.launchlite.l66.REFRESH";
+    static final int BG = 0xFF121316;
+    static final int CARD = 0xFF1E1F23;
+    static final int CARD2 = 0xFF2B2C30;
+    static final int TXT = 0xFFE3E2E6;
+    static final int SUB = 0xFF9A9CA6;
+    static final int LINE = 0x1FFFFFFF;
+
+    static int dp(Context c, float v) {
+        return Math.round(v * c.getResources().getDisplayMetrics().density);
+    }
+
+    static SharedPreferences sp(Context c) {
+        return c.getSharedPreferences("lite", Context.MODE_PRIVATE);
+    }
+
+    static boolean b(Context c, String k, boolean d) {
+        return sp(c).getBoolean(k, d);
+    }
+
+    static int i(Context c, String k, int d) {
+        return sp(c).getInt(k, d);
+    }
+
+    static int accent(Context c) {
+        return i(c, "accent", 0xFF4F8CFF);
+    }
+
+    static int cols(Context c) {
+        return 4 + i(c, "cols", 0);
+    }
+
+    static int iconPx(Context c) {
+        return dp(c, 40 + i(c, "iconSize", 12));
+    }
+
+    static int shape(Context c) {
+        return i(c, "shape", 0);
+    }
+
+    static int onColor(int col) {
+        double l = (0.299 * Color.red(col) + 0.587 * Color.green(col) + 0.114 * Color.blue(col)) / 255.0;
+        return l > 0.6 ? 0xFF10131A : Color.WHITE;
+    }
+
+    static int alpha(int col, int a) {
+        return (a << 24) | (col & 0xFFFFFF);
+    }
+
+    static int darken(int col, float f) {
+        return Color.rgb((int) (Color.red(col) * f), (int) (Color.green(col) * f), (int) (Color.blue(col) * f));
+    }
+
+    static GradientDrawable rr(int color, float radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(radius);
+        return g;
+    }
+
+    static Drawable ripple(int rippleColor, Drawable bg, float radius) {
+        return new RippleDrawable(ColorStateList.valueOf(rippleColor), bg, rr(Color.WHITE, radius));
+    }
+
+    static Drawable clear() {
+        return new ColorDrawable(0);
+    }
+
+    static TextView tv(Context c, String s, float size, int color, boolean bold) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    static int statusH(Context c) {
+        int id = c.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        return id > 0 ? c.getResources().getDimensionPixelSize(id) : dp(c, 24);
+    }
+
+    static void island(Context c, boolean demo) {
+        Intent i = new Intent(REFRESH);
+        i.setPackage(c.getPackageName());
+        i.putExtra("demo", demo);
+        c.sendBroadcast(i);
+    }
+}
 '''
-KS = ''.join([
-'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',
-])
-for k, v in F.items():
-    p = os.path.join('proj', k)
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    open(p, 'w', encoding='utf-8', newline='\n').write(v[1:])
-open('proj/app/launchlite.jks', 'wb').write(base64.b64decode(KS))
-print('generated', len(F), 'files')
+F['app/src/main/java/com/launchlite/l66/WallpaperActivity.java'] = r'''
+package com.launchlite.l66;
+
+import android.app.Activity;
+import android.app.WallpaperManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.media.ExifInterface;
+import android.net.Uri;
+import android.os.Bundle;
+import android.util.DisplayMetrics;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.InputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+public class WallpaperActivity extends Activity {
+    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
+    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+    private static final int PICK = 7;
+    private static final int[][] PAL = {
+            {0, 0, 0, 0},
+            {0xFF0F2027, 0xFF203A43, 0xFF2BC0A4, 0xFF5B3DF5},
+            {0xFF2B1055, 0xFF7597DE, 0xFFFF6FD8, 0xFF3813C2},
+            {0xFFFF9966, 0xFFFF5E62, 0xFFFFD36E, 0xFFFF3CAC},
+            {0xFF0575E6, 0xFF021B79, 0xFF00F2FE, 0xFF4FACFE},
+            {0xFFFF758C, 0xFFFF7EB3, 0xFFFFC371, 0xFFA18CD1},
+            {0xFF0B0B1A, 0xFF1B1B3A, 0xFF4B2EA8, 0xFF0E7C86},
+            {0xFF11998E, 0xFF38EF7D, 0xFFE0FFD8, 0xFF00B4DB},
+            {0xFF232526, 0xFF414345, 0xFF8E9EAB, 0xFF3A3F47},
+            {0xFF1F1C18, 0xFF8E0E00, 0xFFFF8008, 0xFFFFC837}
+    };
+
+    private int acc;
+    private int W, H, cardW, cardH, pw, ph, stride, gap;
+    private Snap snap;
+    private PreviewCard[] cards;
+    private boolean lockMode = true, blur = false;
+    private int target = 2;
+    private Bitmap photoFull, photoPrev;
+    private TextView tabLock, tabHome, chipBlur, chipL, chipH, chipB;
+
+    @Override
+    protected void onCreate(Bundle s) {
+        super.onCreate(s);
+        acc = U.accent(this);
+        DisplayMetrics dm = new DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+        W = dm.widthPixels;
+        H = dm.heightPixels;
+        cardH = (int) (H * 0.52f);
+        cardW = cardH * W / H;
+        pw = Math.max(1, cardW / 2);
+        ph = Math.max(1, cardH / 2);
+        gap = U.dp(this, 16);
+        stride = cardW + gap;
+
+        LinearLayout rootL = new LinearLayout(this);
+        rootL.setOrientation(LinearLayout.VERTICAL);
+        rootL.setBackgroundColor(Color.BLACK);
+        setContentView(rootL);
+
+        buildTopBar(rootL);
+
+        snap = new Snap(this);
+        snap.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        int padSide = (W - cardW) / 2 - gap / 2;
+        row.setPadding(padSide, 0, padSide, 0);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        snap.addView(row, new android.widget.FrameLayout.LayoutParams(WRAP, MATCH));
+        snap.row = row;
+        snap.stride = stride;
+        cards = new PreviewCard[PAL.length];
+        for (int i = 0; i < PAL.length; i++) {
+            final int idx = i;
+            PreviewCard c = new PreviewCard(this);
+            c.placeholder = (i == 0);
+            c.acc = acc;
+            if (i > 0) c.sharp = gradient(i, pw, ph);
+            cards[i] = c;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cardW, cardH);
+            lp.leftMargin = gap / 2;
+            lp.rightMargin = gap / 2;
+            row.addView(c, lp);
+            c.setOnClickListener(v -> {
+                snap.smoothScrollTo(idx * stride, 0);
+                if (idx == 0) pick();
+            });
+        }
+        rootL.addView(snap, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+
+        LinearLayout seg = new LinearLayout(this);
+        seg.setBackground(U.rr(0xFF1C1C1E, U.dp(this, 22)));
+        seg.setPadding(U.dp(this, 3), U.dp(this, 3), U.dp(this, 3), U.dp(this, 3));
+        tabLock = tab("Lock Screen");
+        tabHome = tab("Home Screen");
+        seg.addView(tabLock, new LinearLayout.LayoutParams(0, U.dp(this, 36), 1f));
+        seg.addView(tabHome, new LinearLayout.LayoutParams(0, U.dp(this, 36), 1f));
+        tabLock.setOnClickListener(v -> setMode(true));
+        tabHome.setOnClickListener(v -> setMode(false));
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(MATCH, WRAP);
+        sl.leftMargin = U.dp(this, 40);
+        sl.rightMargin = U.dp(this, 40);
+        sl.topMargin = U.dp(this, 8);
+        rootL.addView(seg, sl);
+
+        LinearLayout chips = new LinearLayout(this);
+        chips.setGravity(Gravity.CENTER);
+        chipBlur = chip("Blur");
+        chipL = chip("Lock");
+        chipH = chip("Home");
+        chipB = chip("Both");
+        chipBlur.setOnClickListener(v -> {
+            blur = !blur;
+            updateBlur();
+            styleAll();
+        });
+        chipL.setOnClickListener(v -> {
+            target = 0;
+            styleAll();
+        });
+        chipH.setOnClickListener(v -> {
+            target = 1;
+            styleAll();
+        });
+        chipB.setOnClickListener(v -> {
+            target = 2;
+            styleAll();
+        });
+        chips.addView(chipBlur, chipLp(14));
+        chips.addView(chipL, chipLp(2));
+        chips.addView(chipH, chipLp(2));
+        chips.addView(chipB, chipLp(2));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(MATCH, WRAP);
+        cl.topMargin = U.dp(this, 12);
+        rootL.addView(chips, cl);
+
+        TextView set = U.tv(this, "Set Wallpaper", 17, Color.WHITE, true);
+        set.setGravity(Gravity.CENTER);
+        set.setBackground(U.ripple(0x33FFFFFF, U.rr(acc, U.dp(this, 26)), U.dp(this, 26)));
+        set.setTextColor(U.onColor(acc));
+        set.setOnClickListener(v -> apply());
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(MATCH, U.dp(this, 52));
+        bl.leftMargin = U.dp(this, 24);
+        bl.rightMargin = U.dp(this, 24);
+        bl.topMargin = U.dp(this, 14);
+        bl.bottomMargin = U.dp(this, 16);
+        rootL.addView(set, bl);
+
+        styleAll();
+        snap.sel = 1;
+        snap.post(() -> snap.scrollTo(stride, 0));
+    }
+
+    private void buildTopBar(LinearLayout rootL) {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(U.dp(this, 16), U.dp(this, 8), U.dp(this, 16), U.dp(this, 8));
+        TextView cancel = U.tv(this, "Cancel", 16, acc, false);
+        cancel.setOnClickListener(v -> finish());
+        TextView title = U.tv(this, "Add Wallpaper", 17, Color.WHITE, true);
+        title.setGravity(Gravity.CENTER);
 #--- end of part6 ---
