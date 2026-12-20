@@ -1,4 +1,156 @@
-return v;
+else if (s.equals("Remove")) unpin(where, a.pkg);
+            else if (s.equals("App info")) {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg)));
+            } else if (s.equals("Uninstall")) {
+                startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg)));
+            }
+        });
+    }
+
+    private void showMenu() {
+        final String[] arr = {"Wallpaper", "Settings & Dynamic Island"};
+        Sheet.show(this, "LaunchLite", arr, w -> {
+            if (w == 0) startActivity(new Intent(this, WallpaperActivity.class));
+            else startActivity(new Intent(this, SettingsActivity.class));
+        });
+    }
+
+    private boolean overIcon(MotionEvent e) {
+        int[] loc = new int[2];
+        homeGrid.getLocationOnScreen(loc);
+        int p = homeGrid.pointToPosition((int) (e.getRawX() - loc[0]), (int) (e.getRawY() - loc[1]));
+        if (p != GridView.INVALID_POSITION) return true;
+        dock.getLocationOnScreen(loc);
+        Rect r = new Rect(loc[0], loc[1], loc[0] + dock.getWidth(), loc[1] + dock.getHeight());
+        return r.contains((int) e.getRawX(), (int) e.getRawY());
+    }
+
+    private void expandPanel() {
+        try {
+            Object sbm = getSystemService("statusbar");
+            Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(sbm);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void hideKeyboard() {
+        InputMethodManager im = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(search.getWindowToken(), 0);
+    }
+
+    private void setOpen(float v) {
+        openness = v;
+        drawer.setTranslationY((1f - v) * root.getHeight());
+        home.setAlpha(1f - v);
+        float s = 1f - 0.06f * v;
+        home.setScaleX(s);
+        home.setScaleY(s);
+    }
+
+    private void animateOpen(final float to, final Runnable end) {
+        if (da != null) da.cancel();
+        da = ValueAnimator.ofFloat(openness, to);
+        da.setDuration((long) (260 * Math.abs(to - openness)) + 90);
+        da.setInterpolator(new DecelerateInterpolator(1.4f));
+        da.addUpdateListener(a -> setOpen((Float) a.getAnimatedValue()));
+        da.addListener(new AnimatorListenerAdapter() {
+            boolean cancelled;
+
+            @Override
+            public void onAnimationCancel(Animator a) {
+                cancelled = true;
+            }
+
+            @Override
+            public void onAnimationEnd(Animator a) {
+                if (!cancelled && end != null) end.run();
+            }
+        });
+        da.start();
+    }
+
+    private void openDrawer(boolean focus) {
+        if (drawerOpen) return;
+        drawerOpen = true;
+        setOpen(openness);
+        drawer.setVisibility(View.VISIBLE);
+        animateOpen(1f, null);
+        if (focus) {
+            search.requestFocus();
+            InputMethodManager im = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (im != null) im.showSoftInput(search, 0);
+        }
+    }
+
+    private void closeDrawer() {
+        if (!drawerOpen) return;
+        drawerOpen = false;
+        hideKeyboard();
+        search.setText("");
+        animateOpen(0f, () -> {
+            if (!drawerOpen) drawer.setVisibility(View.GONE);
+        });
+    }
+
+    private class IconAdapter extends BaseAdapter {
+        final List<AppItem> items;
+        boolean labels;
+
+        IconAdapter(List<AppItem> l, boolean lab) {
+            items = l;
+            labels = lab;
+        }
+
+        @Override
+        public int getCount() {
+            return items.size();
+        }
+
+        @Override
+        public Object getItem(int i) {
+            return items.get(i);
+        }
+
+        @Override
+        public long getItemId(int i) {
+            return i;
+        }
+
+        @Override
+        public View getView(int pos, View v, ViewGroup parent) {
+            int px = U.iconPx(HomeActivity.this);
+            if (v == null) {
+                LinearLayout box = new LinearLayout(HomeActivity.this);
+                box.setOrientation(LinearLayout.VERTICAL);
+                box.setGravity(Gravity.CENTER_HORIZONTAL);
+                box.setPadding(0, U.dp(HomeActivity.this, 6), 0, U.dp(HomeActivity.this, 6));
+                ImageView iv = new ImageView(HomeActivity.this);
+                iv.setId(1);
+                box.addView(iv, new LinearLayout.LayoutParams(px, px));
+                TextView tv = U.tv(HomeActivity.this, "", 11, Color.WHITE, false);
+                tv.setId(2);
+                tv.setSingleLine(true);
+                tv.setEllipsize(TextUtils.TruncateAt.END);
+                tv.setGravity(Gravity.CENTER);
+                tv.setShadowLayer(4, 0, 1, 0x99000000);
+                LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(MATCH, WRAP);
+                tl.topMargin = U.dp(HomeActivity.this, 4);
+                box.addView(tv, tl);
+                v = box;
+            }
+            AppItem a = items.get(pos);
+            ImageView iv = (ImageView) v.findViewById(1);
+            ViewGroup.LayoutParams lp = iv.getLayoutParams();
+            if (lp.width != px) {
+                lp.width = px;
+                lp.height = px;
+                iv.setLayoutParams(lp);
+            }
+            iv.setImageDrawable(Apps.icon(HomeActivity.this, a, U.shape(HomeActivity.this), px));
+            TextView t = (TextView) v.findViewById(2);
+            t.setText(a.label);
+            t.setVisibility(labels ? View.VISIBLE : View.GONE);
+            return v;
         }
     }
 }
@@ -34,6 +186,8 @@ import android.view.WindowManager;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 public class IslandService extends NotificationListenerService {
     private static final int F_BASE = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -49,6 +203,7 @@ public class IslandService extends NotificationListenerService {
     private int cw, ch, ew, eh;
     private boolean expanded;
     private String lastTrack = "";
+    private String lastSig = "";
     private MediaSessionManager msm;
     private final List<MediaController> watched = new ArrayList<>();
 
@@ -66,7 +221,7 @@ public class IslandService extends NotificationListenerService {
             if (U.REFRESH.equals(a)) {
                 build();
                 if (i.getBooleanExtra("demo", false)) {
-                    show(null, "\u2726", "Dynamic Island", "Fits your L66M cut-out", null, 3000);
+                    show(null, "\u2726", "Dynamic Island", "Fits your cut-out", null, dur());
                 }
             } else if (Intent.ACTION_POWER_CONNECTED.equals(a)) {
                 onPlug();
@@ -121,15 +276,52 @@ public class IslandService extends NotificationListenerService {
         cw = nW + U.dp(this, 12) + U.dp(this, U.i(this, "islandW", 20) - 20);
         ch = nH + U.dp(this, 4) + U.dp(this, U.i(this, "islandH", 10) - 10);
         ew = Math.min(dw - U.dp(this, 20), U.dp(this, 340));
-        eh = U.dp(this, 68);
+        int sz = U.i(this, "islandSize", 1);
+        eh = U.dp(this, sz == 0 ? 56 : (sz == 2 ? 84 : 68));
+    }
+
+    private String sig() {
+        StringBuilder sb = new StringBuilder();
+        sb.append(Settings.canDrawOverlays(this));
+        Map<String, ?> all = new TreeMap<String, Object>(U.sp(this).getAll());
+        for (Map.Entry<String, ?> en : all.entrySet()) {
+            String k = en.getKey();
+            if (k.startsWith("island") || k.startsWith("notch") || k.equals("accent")) {
+                sb.append(k).append('=').append(en.getValue()).append(';');
+            }
+        }
+        return sb.toString();
+    }
+
+    private int pillColor() {
+        int c = U.i(this, "islandColor", 0);
+        if (c == 1) return 0xFF0B1020;
+        if (c == 2) return U.darken(U.accent(this), 0.45f);
+        return 0xFF000000;
+    }
+
+    private long dur() {
+        return (2 + U.i(this, "islandTime", 2)) * 1000L;
     }
 
     private void build() {
+        String sg = sig();
+        if (iv != null && sg.equals(lastSig)) return;
+        lastSig = sg;
         teardown();
         if (!U.b(this, "island", true) || !Settings.canDrawOverlays(this)) return;
         calc();
         iv = new IslandView(this);
         iv.setSizes(cw, ch, ew, eh);
+        iv.setStyle(pillColor(), U.accent(this), 8 + U.i(this, "islandRound", 16),
+                U.b(this, "islandGlow", false), U.b(this, "islandIdle", true), U.i(this, "islandAnim", 0));
+        iv.dismiss = new Runnable() {
+            @Override
+            public void run() {
+                h.removeCallbacks(hideR);
+                collapse();
+            }
+        };
         iv.tap = new Runnable() {
             @Override
             public void run() {
@@ -209,177 +401,4 @@ public class IslandService extends NotificationListenerService {
 
     private void collapse() {
         if (iv == null || !expanded) return;
-        iv.animateTo(0f, new Runnable() {
-            @Override
-            public void run() {
-                expanded = false;
-                applySize(false);
-            }
-        });
-    }
-
-    private void onPlug() {
-        if (!U.b(this, "islandCharge", true)) return;
-        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        int pct = -1;
-        if (b != null) {
-            int lv = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-            int sc = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
-            if (lv >= 0 && sc > 0) pct = lv * 100 / sc;
-        }
-        show(null, "\u26A1", "Charging", pct >= 0 ? pct + "%" : "", null, 3000);
-    }
-
-    @Override
-    public void onNotificationPosted(StatusBarNotification sbn) {
-        if (iv == null || !U.b(this, "islandNotif", true)) return;
-        final Notification n = sbn.getNotification();
-        if ((n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_GROUP_SUMMARY)) != 0) return;
-        if (sbn.getPackageName().equals(getPackageName())) return;
-        Bundle e = n.extras;
-        if (e == null) return;
-        CharSequence t = e.getCharSequence(Notification.EXTRA_TITLE);
-        CharSequence x = e.getCharSequence(Notification.EXTRA_TEXT);
-        if (t == null && x == null) return;
-        Drawable d = null;
-        try {
-            Icon ic = n.getSmallIcon();
-            if (ic != null) d = ic.loadDrawable(this);
-        } catch (Exception ignored) {
-        }
-        final Drawable fd = d;
-        final String s1 = t == null ? "" : t.toString();
-        final String s2 = x == null ? "" : x.toString();
-        h.post(new Runnable() {
-            @Override
-            public void run() {
-                show(fd, "!", s1, s2, n.contentIntent, 4000);
-            }
-        });
-    }
-
-    private void hookMedia() {
-        if (!U.b(this, "islandMusic", true)) return;
-        try {
-            msm = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
-            ComponentName cn = new ComponentName(this, IslandService.class);
-            msm.addOnActiveSessionsChangedListener(sl, cn);
-            watch(msm.getActiveSessions(cn));
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private void watch(List<MediaController> l) {
-        for (MediaController c : watched) {
-            try {
-                c.unregisterCallback(cb);
-            } catch (Throwable ignored) {
-            }
-        }
-        watched.clear();
-        if (l == null) return;
-        for (MediaController c : l) {
-            try {
-                c.registerCallback(cb, h);
-                watched.add(c);
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
-    private void music(MediaMetadata m) {
-        if (m == null || iv == null || !U.b(this, "islandMusic", true)) return;
-        String title = m.getString(MediaMetadata.METADATA_KEY_TITLE);
-        String artist = m.getString(MediaMetadata.METADATA_KEY_ARTIST);
-        if (title == null) return;
-        String key = title + "|" + artist;
-        if (key.equals(lastTrack)) return;
-        lastTrack = key;
-        Drawable d = null;
-        Bitmap art = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
-        if (art != null) d = new BitmapDrawable(getResources(), art);
-        show(d, "\u266A", title, artist == null ? "" : artist, null, 3500);
-    }
-}
-'''
-F['app/src/main/java/com/launchlite/l66/IslandView.java'] = r'''
-package com.launchlite.l66;
-
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
-import android.app.PendingIntent;
-import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
-import android.text.TextPaint;
-import android.text.TextUtils;
-import android.view.MotionEvent;
-import android.view.View;
-import android.view.animation.DecelerateInterpolator;
-import android.view.animation.OvershootInterpolator;
-
-final class IslandView extends View {
-    float p = 0f;
-    int cw = 60, ch = 40, ew = 300, eh = 60;
-    Drawable icon;
-    String glyph = "";
-    String t1 = "";
-    String t2 = "";
-    PendingIntent pi;
-    Runnable tap;
-
-    private final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private final TextPaint sp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private final TextPaint gp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private ValueAnimator anim;
-    private final float d;
-
-    IslandView(Context c) {
-        super(c);
-        d = c.getResources().getDisplayMetrics().density;
-        bg.setColor(Color.BLACK);
-        dot.setColor(0xFF2C2C2E);
-        tp.setColor(Color.WHITE);
-        tp.setTextSize(14 * d);
-        tp.setTypeface(Typeface.DEFAULT_BOLD);
-        sp.setColor(0xFFB5B5BD);
-        sp.setTextSize(12 * d);
-        gp.setColor(Color.WHITE);
-        gp.setTextSize(16 * d);
-        gp.setTextAlign(Paint.Align.CENTER);
-    }
-
-    void setSizes(int cw, int ch, int ew, int eh) {
-        this.cw = cw;
-        this.ch = ch;
-        this.ew = ew;
-        this.eh = eh;
-        invalidate();
-    }
-
-    void setContent(Drawable icon, String glyph, String t1, String t2, PendingIntent pi) {
-        this.icon = icon;
-        this.glyph = glyph == null ? "" : glyph;
-        this.t1 = t1 == null ? "" : t1;
-        this.t2 = t2 == null ? "" : t2;
-        this.pi = pi;
-        invalidate();
-    }
-
-    void animateTo(float target, final Runnable end) {
-        if (anim != null) anim.cancel();
-        anim = ValueAnimator.ofFloat(p, target);
-        boolean grow = target > p;
-        anim.setDuration(grow ? 380 : 260);
-        anim.setInterpolator(grow ? new OvershootInterpolator(0.9f) : new DecelerateInterpolator());
-        anim.addUpdateListener(a -> {
-            p = (Float) a.getAnimatedValue();
-            invalidate();
-        });
 #--- end of part3 ---
