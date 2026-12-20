@@ -1,16 +1,147 @@
-TextClock time = new TextClock(this);
+f.addDataScheme("package");
+        registerReceiver(pkgRx, f);
+        reload();
+    }
+
+    @Override
+    protected void onDestroy() {
+        try {
+            unregisterReceiver(pkgRx);
+        } catch (Exception ignored) {
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        applyPrefs();
+        root.post(this::detectNotch);
+        U.island(this, false);
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (Intent.ACTION_MAIN.equals(i.getAction())) closeDrawer();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (drawerOpen) closeDrawer();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (!drawerOpen) {
+            gd.onTouchEvent(e);
+            return super.dispatchTouchEvent(e);
+        }
+        int slop = ViewConfiguration.get(this).getScaledTouchSlop();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                dragY0 = e.getRawY();
+                dragX0 = e.getRawX();
+                dragging = false;
+                if (vt != null) vt.recycle();
+                vt = VelocityTracker.obtain();
+                vt.addMovement(e);
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (vt != null) vt.addMovement(e);
+                float dy = e.getRawY() - dragY0;
+                if (!dragging && dy > slop * 2 && dy > Math.abs(e.getRawX() - dragX0) * 1.2f
+                        && !drawerGrid.canScrollVertically(-1)) {
+                    dragging = true;
+                    dragBase = e.getRawY();
+                    MotionEvent c = MotionEvent.obtain(e);
+                    c.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(c);
+                    c.recycle();
+                    hideKeyboard();
+                }
+                if (dragging) {
+                    float d = Math.max(0f, e.getRawY() - dragBase);
+                    setOpen(1f - Math.min(1f, d / Math.max(1, root.getHeight())));
+                    return true;
+                }
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (vt != null) vt.addMovement(e);
+                if (dragging) {
+                    vt.computeCurrentVelocity(1000);
+                    float vy = vt.getYVelocity();
+                    dragging = false;
+                    vt.recycle();
+                    vt = null;
+                    if (openness < 0.85f || vy > 1200f) closeDrawer();
+                    else animateOpen(1f, null);
+                    return true;
+                }
+                if (vt != null) {
+                    vt.recycle();
+                    vt = null;
+                }
+                break;
+            default:
+                break;
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    private void applyPrefs() {
+        int cs = U.i(this, "clockStyle", 0);
+        time.setVisibility(cs == 3 ? View.GONE : View.VISIBLE);
+        time.setTextSize(40 + U.i(this, "clockSize", 24));
+        if (cs == 0) time.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
+        else if (cs == 1) time.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        else time.setTypeface(Typeface.DEFAULT_BOLD);
+        date.setVisibility(U.b(this, "showDate", true) ? View.VISIBLE : View.GONE);
+        int n = U.cols(this);
+        homeGrid.setNumColumns(n);
+        drawerGrid.setNumColumns(n);
+        pill.setVisibility(U.b(this, "showSearch", true) ? View.VISIBLE : View.GONE);
+        dock.setBackground(U.rr(U.alpha(0xFFFFFF, U.i(this, "dockAlpha", 20) * 255 / 100), U.dp(this, 28)));
+        drawer.setBackgroundColor(U.alpha(0x101014, U.i(this, "drawerAlpha", 94) * 255 / 100));
+        homeAd.labels = U.b(this, "labels", true);
+        refresh();
+    }
+
+    private void detectNotch() {
+        if (Build.VERSION.SDK_INT < 28) return;
+        WindowInsets wi = root.getRootWindowInsets();
+        if (wi == null) return;
+        DisplayCutout dc = wi.getDisplayCutout();
+        if (dc == null) return;
+        for (Rect r : dc.getBoundingRects()) {
+            if (r.top <= U.dp(this, 2) && r.width() > 0
+                    && Math.abs(r.centerX() - root.getWidth() / 2f) < root.getWidth() * 0.2f) {
+                if (U.i(this, "notchW", -1) != r.width() || U.i(this, "notchH", -1) != r.bottom) {
+                    U.sp(this).edit().putInt("notchW", r.width()).putInt("notchH", r.bottom).apply();
+                    U.island(this, false);
+                }
+                return;
+            }
+        }
+    }
+
+    private void buildHome() {
+        home = new LinearLayout(this);
+        home.setOrientation(LinearLayout.VERTICAL);
+        root.addView(home, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        time = new TextClock(this);
         time.setFormat12Hour("h:mm");
         time.setFormat24Hour("HH:mm");
-        time.setTextSize(64);
         time.setTextColor(Color.WHITE);
-        time.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
         time.setGravity(Gravity.CENTER);
         time.setShadowLayer(8, 0, 2, 0x66000000);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(MATCH, WRAP);
         tl.topMargin = U.dp(this, 28);
         home.addView(time, tl);
 
-        TextClock date = new TextClock(this);
+        date = new TextClock(this);
         date.setFormat12Hour("EEEE, d MMMM");
         date.setFormat24Hour("EEEE, d MMMM");
         date.setTextSize(16);
@@ -19,11 +150,12 @@ TextClock time = new TextClock(this);
         date.setShadowLayer(6, 0, 1, 0x66000000);
         home.addView(date, new LinearLayout.LayoutParams(MATCH, WRAP));
 
+        FrameLayout gridBox = new FrameLayout(this);
         homeAd = new IconAdapter(homeItems, true);
         homeGrid = new GridView(this);
         homeGrid.setNumColumns(4);
         homeGrid.setVerticalSpacing(U.dp(this, 10));
-        homeGrid.setSelector(new ColorDrawable(0));
+        homeGrid.setSelector(U.ripple(0x33FFFFFF, null, U.dp(this, 18)));
         homeGrid.setPadding(U.dp(this, 8), U.dp(this, 24), U.dp(this, 8), 0);
         homeGrid.setAdapter(homeAd);
         homeGrid.setOnItemClickListener((p, v, pos, id) -> Apps.launch(this, homeItems.get(pos)));
@@ -31,11 +163,17 @@ TextClock time = new TextClock(this);
             appMenu(homeItems.get(pos), "home");
             return true;
         });
-        home.addView(homeGrid, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        gridBox.addView(homeGrid, new FrameLayout.LayoutParams(MATCH, MATCH));
+        hint = U.tv(this, "Your home screen is empty\nSwipe up for all apps, then long-press one to add it", 14, 0xAAFFFFFF, false);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(U.dp(this, 40), 0, U.dp(this, 40), 0);
+        hint.setVisibility(View.GONE);
+        gridBox.addView(hint, new FrameLayout.LayoutParams(MATCH, MATCH));
+        home.addView(gridBox, new LinearLayout.LayoutParams(MATCH, 0, 1f));
 
-        TextView pill = U.tv(this, "Search apps", 15, 0xDDFFFFFF, false);
+        pill = U.tv(this, "Search apps", 15, 0xDDFFFFFF, false);
         pill.setGravity(Gravity.CENTER);
-        pill.setBackground(U.rr(0x40FFFFFF, U.dp(this, 24)));
+        pill.setBackground(U.ripple(0x33FFFFFF, U.rr(0x40FFFFFF, U.dp(this, 24)), U.dp(this, 24)));
         pill.setPadding(0, U.dp(this, 12), 0, U.dp(this, 12));
         pill.setOnClickListener(v -> openDrawer(true));
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(MATCH, WRAP);
@@ -47,7 +185,6 @@ TextClock time = new TextClock(this);
         dock = new LinearLayout(this);
         dock.setOrientation(LinearLayout.HORIZONTAL);
         dock.setGravity(Gravity.CENTER);
-        dock.setBackground(U.rr(0x33FFFFFF, U.dp(this, 28)));
         dock.setPadding(U.dp(this, 8), U.dp(this, 10), U.dp(this, 8), U.dp(this, 10));
         LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(MATCH, WRAP);
         dl.leftMargin = U.dp(this, 14);
@@ -59,15 +196,13 @@ TextClock time = new TextClock(this);
     private void buildDrawer() {
         drawer = new LinearLayout(this);
         drawer.setOrientation(LinearLayout.VERTICAL);
-        drawer.setBackgroundColor(0xF0101014);
         drawer.setVisibility(View.GONE);
         root.addView(drawer, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         FrameLayout box = new FrameLayout(this);
         View handle = new View(this);
         handle.setBackground(U.rr(0x66FFFFFF, U.dp(this, 3)));
-        FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(U.dp(this, 44), U.dp(this, 5), Gravity.CENTER);
-        box.addView(handle, hl);
+        box.addView(handle, new FrameLayout.LayoutParams(U.dp(this, 44), U.dp(this, 5), Gravity.CENTER));
         box.setOnClickListener(v -> closeDrawer());
         drawer.addView(box, new LinearLayout.LayoutParams(MATCH, U.dp(this, 30)));
 
@@ -77,8 +212,8 @@ TextClock time = new TextClock(this);
         search.setTextColor(Color.WHITE);
         search.setSingleLine(true);
         search.setImeOptions(EditorInfo.IME_ACTION_GO);
-        search.setBackground(U.rr(0x22FFFFFF, U.dp(this, 22)));
-        search.setPadding(U.dp(this, 18), U.dp(this, 10), U.dp(this, 18), U.dp(this, 10));
+        search.setBackground(U.rr(0x22FFFFFF, U.dp(this, 24)));
+        search.setPadding(U.dp(this, 20), U.dp(this, 11), U.dp(this, 20), U.dp(this, 11));
         search.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence c, int a, int b, int d) {
@@ -110,7 +245,7 @@ TextClock time = new TextClock(this);
         drawerGrid = new GridView(this);
         drawerGrid.setNumColumns(4);
         drawerGrid.setVerticalSpacing(U.dp(this, 8));
-        drawerGrid.setSelector(new ColorDrawable(0));
+        drawerGrid.setSelector(U.ripple(0x33FFFFFF, null, U.dp(this, 18)));
         drawerGrid.setPadding(U.dp(this, 8), U.dp(this, 8), U.dp(this, 8), 0);
         drawerGrid.setAdapter(drawerAd);
         drawerGrid.setOnItemClickListener((p, v, pos, id) -> {
@@ -132,6 +267,7 @@ TextClock time = new TextClock(this);
                 all.clear();
                 all.addAll(l);
                 if (dd != null) Apps.save(this, "dock", dd);
+                loaded = true;
                 refresh();
             });
         }).start();
@@ -150,25 +286,25 @@ TextClock time = new TextClock(this);
         return out;
     }
 
-    private Drawable ic(AppItem a) {
-        Drawable.ConstantState cs = a.icon.getConstantState();
-        return cs != null ? cs.newDrawable() : a.icon;
-    }
-
     private void refresh() {
         homeItems.clear();
         homeItems.addAll(pinned("home"));
         homeAd.notifyDataSetChanged();
+        drawerAd.notifyDataSetChanged();
+        hint.setVisibility(loaded && homeItems.isEmpty() ? View.VISIBLE : View.GONE);
         dock.removeAllViews();
+        int px = U.iconPx(this);
         for (final AppItem a : pinned("dock")) {
             ImageView iv = new ImageView(this);
-            iv.setImageDrawable(ic(a));
+            iv.setImageDrawable(Apps.icon(this, a, U.shape(this), px));
+            iv.setBackground(U.ripple(0x33FFFFFF, null, px / 2));
             iv.setOnClickListener(v -> Apps.launch(this, a));
             iv.setOnLongClickListener(v -> {
                 appMenu(a, "dock");
                 return true;
             });
-            dock.addView(iv, new LinearLayout.LayoutParams(0, U.dp(this, 52), 1f));
+            iv.setPadding(U.dp(this, 2), U.dp(this, 2), U.dp(this, 2), U.dp(this, 2));
+            dock.addView(iv, new LinearLayout.LayoutParams(0, px + U.dp(this, 8), 1f));
         }
         filter(search.getText().toString());
     }
@@ -215,41 +351,11 @@ TextClock time = new TextClock(this);
         o.add("App info");
         o.add("Uninstall");
         final String[] arr = o.toArray(new String[0]);
-        new AlertDialog.Builder(this, DLG).setTitle(a.label).setItems(arr, (d, w) -> {
+        Sheet.show(this, a.label, arr, w -> {
             String s = arr[w];
-            if (s.equals("Add to home")) pin("home", a.pkg, 20);
-            else if (s.equals("Add to dock")) pin("dock", a.pkg, 4);
-            else if (s.equals("Remove")) unpin(where, a.pkg);
-            else if (s.equals("App info")) {
-                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg)));
-            } else if (s.equals("Uninstall")) {
-                startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg)));
-            }
-        }).show();
-    }
-
-    private void showMenu() {
-        final String[] arr = {"Wallpaper", "Settings & Dynamic Island"};
-        new AlertDialog.Builder(this, DLG).setItems(arr, (d, w) -> {
-            if (w == 0) startActivity(new Intent(this, WallpaperActivity.class));
-            else startActivity(new Intent(this, SettingsActivity.class));
-        }).show();
-    }
-
-    private boolean overIcon(MotionEvent e) {
-        int[] loc = new int[2];
-        homeGrid.getLocationOnScreen(loc);
-        int p = homeGrid.pointToPosition((int) (e.getRawX() - loc[0]), (int) (e.getRawY() - loc[1]));
-        if (p != GridView.INVALID_POSITION) return true;
-        dock.getLocationOnScreen(loc);
-        Rect r = new Rect(loc[0], loc[1], loc[0] + dock.getWidth(), loc[1] + dock.getHeight());
-        return r.contains((int) e.getRawX(), (int) e.getRawY());
-    }
-
-    private void expandPanel() {
-        try {
-            Object sbm = getSystemService("statusbar");
-            Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(sbm);
+            if (s.equals("Add to home")) pin("home", a.pkg, 25);
+            else if (s.equals("Add to dock")) pin("dock", a.pkg, 5);
+#--- end of part2 ---nvoke(sbm);
         } catch (Exception ignored) {
         }
     }
