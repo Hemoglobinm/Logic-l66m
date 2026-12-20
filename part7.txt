@@ -1,0 +1,347 @@
+bar.addView(cancel, new LinearLayout.LayoutParams(U.dp(this, 70), WRAP));
+        bar.addView(title, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        bar.addView(new View(this), new LinearLayout.LayoutParams(U.dp(this, 70), 1));
+        rootL.addView(bar, new LinearLayout.LayoutParams(MATCH, U.dp(this, 52)));
+    }
+
+    private LinearLayout.LayoutParams chipLp(int right) {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(WRAP, U.dp(this, 36));
+        l.rightMargin = U.dp(this, right);
+        return l;
+    }
+
+    private TextView tab(String t) {
+        TextView v = U.tv(this, t, 14, Color.WHITE, true);
+        v.setGravity(Gravity.CENTER);
+        return v;
+    }
+
+    private TextView chip(String t) {
+        TextView v = U.tv(this, t, 14, Color.WHITE, true);
+        v.setGravity(Gravity.CENTER);
+        v.setPadding(U.dp(this, 18), 0, U.dp(this, 18), 0);
+        return v;
+    }
+
+    private void styleAll() {
+        int on = acc, off = 0xFF2C2C2E;
+        float r = U.dp(this, 18);
+        chipBlur.setBackground(U.rr(blur ? on : off, r));
+        chipL.setBackground(U.rr(target == 0 ? on : off, r));
+        chipH.setBackground(U.rr(target == 1 ? on : off, r));
+        chipB.setBackground(U.rr(target == 2 ? on : off, r));
+        tabLock.setBackground(lockMode ? U.rr(0xFF3A3A3C, U.dp(this, 19)) : null);
+        tabHome.setBackground(!lockMode ? U.rr(0xFF3A3A3C, U.dp(this, 19)) : null);
+    }
+
+    private void setMode(boolean lock) {
+        lockMode = lock;
+        for (PreviewCard c : cards) {
+            c.lock = lock;
+            c.invalidate();
+        }
+        styleAll();
+    }
+
+    private void updateBlur() {
+        for (PreviewCard c : cards) {
+            c.blur = blur;
+            if (blur && c.sharp != null && c.soft == null) c.soft = blurIt(c.sharp);
+            c.invalidate();
+        }
+    }
+
+    private static Bitmap blurIt(Bitmap s) {
+        int w = s.getWidth(), h = s.getHeight();
+        Bitmap sm = Bitmap.createScaledBitmap(s, Math.max(1, w / 24), Math.max(1, h / 24), true);
+        return Bitmap.createScaledBitmap(sm, w, h, true);
+    }
+
+    private static Bitmap gradient(int idx, int w, int h) {
+        int[] k = PAL[idx];
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new LinearGradient(0, 0, w * 0.35f, h, k[0], k[1], Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        p.setShader(new RadialGradient(w * 0.85f, h * 0.18f, w * 0.95f,
+                (k[2] & 0xFFFFFF) | 0xCC000000, k[2] & 0xFFFFFF, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        p.setShader(new RadialGradient(w * 0.15f, h * 0.82f, w * 1.1f,
+                (k[3] & 0xFFFFFF) | 0xBB000000, k[3] & 0xFFFFFF, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        return b;
+    }
+
+    private static Bitmap cover(Bitmap src, int w, int h) {
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        float sc = Math.max((float) w / src.getWidth(), (float) h / src.getHeight());
+        Matrix m = new Matrix();
+        m.postScale(sc, sc);
+        m.postTranslate((w - src.getWidth() * sc) / 2f, (h - src.getHeight() * sc) / 2f);
+        c.drawBitmap(src, m, new Paint(Paint.FILTER_BITMAP_FLAG));
+        return b;
+    }
+
+    private void pick() {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        i.setType("image/*");
+        startActivityForResult(Intent.createChooser(i, "Photos"), PICK);
+    }
+
+    @Override
+    protected void onActivityResult(int rq, int rs, Intent d) {
+        super.onActivityResult(rq, rs, d);
+        if (rq == PICK && rs == RESULT_OK && d != null && d.getData() != null) loadPhoto(d.getData());
+    }
+
+    private void loadPhoto(Uri u) {
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            InputStream is = getContentResolver().openInputStream(u);
+            BitmapFactory.decodeStream(is, null, o);
+            is.close();
+            int sm = 1;
+            while (o.outWidth / (sm * 2) >= W && o.outHeight / (sm * 2) >= H) sm *= 2;
+            BitmapFactory.Options o2 = new BitmapFactory.Options();
+            o2.inSampleSize = sm;
+            is = getContentResolver().openInputStream(u);
+            Bitmap src = BitmapFactory.decodeStream(is, null, o2);
+            is.close();
+            int deg = 0;
+            try {
+                is = getContentResolver().openInputStream(u);
+                int or = new ExifInterface(is).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
+                is.close();
+                if (or == 6) deg = 90;
+                else if (or == 3) deg = 180;
+                else if (or == 8) deg = 270;
+            } catch (Exception ignored) {
+            }
+            if (deg != 0) {
+                Matrix m = new Matrix();
+                m.postRotate(deg);
+                src = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), m, true);
+            }
+            photoFull = cover(src, W, H);
+            photoPrev = Bitmap.createScaledBitmap(photoFull, pw, ph, true);
+            PreviewCard c = cards[0];
+            c.placeholder = false;
+            c.sharp = photoPrev;
+            c.soft = blur ? blurIt(photoPrev) : null;
+            c.invalidate();
+            snap.smoothScrollTo(0, 0);
+            snap.sel = 0;
+        } catch (Exception e) {
+            Toast.makeText(this, "Couldn't open that photo", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void apply() {
+        final int idx = snap.sel;
+        if (idx == 0 && photoFull == null) {
+            pick();
+            return;
+        }
+        final boolean bl = blur;
+        final int tg = target;
+        final Context ctx = this;
+        Toast.makeText(this, "Setting wallpaper...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            boolean ok = true;
+            try {
+                Bitmap sharp = idx == 0 ? photoFull : gradient(idx, W, H);
+                Bitmap soft = bl ? blurIt(sharp) : sharp;
+                WallpaperManager wm = WallpaperManager.getInstance(ctx);
+                if (tg == 0) {
+                    wm.setBitmap(sharp, null, true, WallpaperManager.FLAG_LOCK);
+                } else if (tg == 1) {
+                    wm.setBitmap(soft, null, true, WallpaperManager.FLAG_SYSTEM);
+                } else if (bl) {
+                    wm.setBitmap(sharp, null, true, WallpaperManager.FLAG_LOCK);
+                    wm.setBitmap(soft, null, true, WallpaperManager.FLAG_SYSTEM);
+                } else {
+                    wm.setBitmap(sharp, null, true, WallpaperManager.FLAG_LOCK | WallpaperManager.FLAG_SYSTEM);
+                }
+            } catch (Throwable t) {
+                ok = false;
+            }
+            final boolean fok = ok;
+            runOnUiThread(() -> {
+                Toast.makeText(ctx, fok ? "Wallpaper set" : "Couldn't set wallpaper", Toast.LENGTH_SHORT).show();
+                if (fok) finish();
+            });
+        }).start();
+    }
+
+    static final class Snap extends HorizontalScrollView {
+        LinearLayout row;
+        int stride = 1;
+        int sel = 1;
+        private int last = -1;
+        private final Runnable check = new Runnable() {
+            @Override
+            public void run() {
+                int x = getScrollX();
+                if (x == last) {
+                    last = -1;
+                    int i = Math.max(0, Math.min(row.getChildCount() - 1, Math.round((float) x / stride)));
+                    sel = i;
+                    smoothScrollTo(i * stride, 0);
+                } else {
+                    last = x;
+                    postDelayed(this, 70);
+                }
+            }
+        };
+
+        Snap(Context c) {
+            super(c);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            boolean r = super.onTouchEvent(e);
+            int a = e.getAction();
+            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                removeCallbacks(check);
+                last = -1;
+                postDelayed(check, 70);
+            }
+            return r;
+        }
+
+        @Override
+        protected void onScrollChanged(int l, int t, int ol, int ot) {
+            super.onScrollChanged(l, t, ol, ot);
+            update();
+        }
+
+        @Override
+        protected void onLayout(boolean ch, int l, int t, int r, int b) {
+            super.onLayout(ch, l, t, r, b);
+            update();
+        }
+
+        void update() {
+            if (row == null) return;
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View c = row.getChildAt(i);
+                float cx = c.getLeft() + c.getWidth() / 2f - getScrollX();
+                float d = Math.min(1f, Math.abs(cx - getWidth() / 2f) / stride);
+                float s = 1f - 0.14f * d;
+                c.setScaleX(s);
+                c.setScaleY(s);
+                c.setAlpha(1f - 0.35f * d);
+            }
+        }
+    }
+
+    static final class PreviewCard extends View {
+        int acc = 0xFF4F8CFF;
+        Bitmap sharp, soft;
+        boolean lock = true, blur, placeholder;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Path clip = new Path();
+        private final RectF rf = new RectF();
+        private final String date = new SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(new Date());
+
+        PreviewCard(Context c) {
+            super(c);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            float r = w * 0.11f;
+            rf.set(0, 0, w, h);
+            clip.reset();
+            clip.addRoundRect(rf, r, r, Path.Direction.CW);
+            c.save();
+            c.clipPath(clip);
+            Bitmap b = (!lock && blur && soft != null) ? soft : sharp;
+            p.setStyle(Paint.Style.FILL);
+            if (b != null) {
+                c.drawBitmap(b, null, rf, p);
+            } else {
+                p.setColor(0xFF1C1C1E);
+                c.drawRect(rf, p);
+            }
+            p.setTextAlign(Paint.Align.CENTER);
+            if (placeholder) {
+                p.setColor(acc);
+                p.setTextSize(w * 0.3f);
+                p.setTypeface(Typeface.DEFAULT);
+                c.drawText("+", w / 2f, h * 0.5f, p);
+                p.setColor(Color.WHITE);
+                p.setTextSize(w * 0.08f);
+                p.setTypeface(Typeface.DEFAULT_BOLD);
+                c.drawText("Photos", w / 2f, h * 0.58f, p);
+            } else if (lock) {
+                p.setColor(0xDDFFFFFF);
+                p.setTypeface(Typeface.DEFAULT);
+                p.setTextSize(w * 0.055f);
+                c.drawText(date, w / 2f, h * 0.15f, p);
+                p.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+                p.setTextSize(w * 0.26f);
+                c.drawText("9:41", w / 2f, h * 0.26f, p);
+                p.setColor(0x55000000);
+                c.drawCircle(w * 0.16f, h * 0.93f, w * 0.07f, p);
+                c.drawCircle(w * 0.84f, h * 0.93f, w * 0.07f, p);
+            } else {
+                float cell = w / 4f;
+                float ic = cell * 0.62f;
+                p.setColor(0x66FFFFFF);
+                for (int row = 0; row < 5; row++) {
+                    for (int col = 0; col < 4; col++) {
+                        float x = col * cell + (cell - ic) / 2f;
+                        float y = h * 0.12f + row * cell * 1.05f;
+                        rf.set(x, y, x + ic, y + ic);
+                        c.drawRoundRect(rf, ic * 0.24f, ic * 0.24f, p);
+                    }
+                }
+                p.setColor(0x44FFFFFF);
+                rf.set(w * 0.04f, h * 0.88f, w * 0.96f, h * 0.88f + cell * 0.9f);
+                c.drawRoundRect(rf, cell * 0.3f, cell * 0.3f, p);
+                p.setColor(0x77FFFFFF);
+                for (int col = 0; col < 4; col++) {
+                    float x = col * cell + (cell - ic) / 2f;
+                    float y = h * 0.88f + (cell * 0.9f - ic) / 2f;
+                    rf.set(x, y, x + ic, y + ic);
+                    c.drawRoundRect(rf, ic * 0.24f, ic * 0.24f, p);
+                }
+            }
+            p.setColor(Color.BLACK);
+            rf.set(w / 2f - w * 0.1f, w * 0.012f, w / 2f + w * 0.1f, w * 0.012f + w * 0.07f);
+            c.drawRoundRect(rf, w * 0.035f, w * 0.035f, p);
+            p.setColor(0xFF1A1A22);
+            c.drawCircle(w / 2f, w * 0.047f, w * 0.014f, p);
+            c.restore();
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2 * getResources().getDisplayMetrics().density);
+            p.setColor(0x33FFFFFF);
+            rf.set(0, 0, w, h);
+            c.drawRoundRect(rf, r, r, p);
+        }
+    }
+}
+'''
+F['app/src/main/res/drawable/ic_launcher.xml'] = r'''
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#0A84FF" android:pathData="M0,0h108v108h-108z" />
+    <path android:fillColor="#000000" android:pathData="M30,22h48a12,12 0 0 1 12,12v0a12,12 0 0 1 -12,12h-48a12,12 0 0 1 -12,-12v0a12,12 0 0 1 12,-12z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M54,64m-18,0a18,18 0 1 0 36,0a18,18 0 1 0 -36,0" />
+</vector>
+'''
+F['app/src/main/res/values/styles.xml'] = r'''
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+#--- end of part7 ---
